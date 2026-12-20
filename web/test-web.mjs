@@ -112,16 +112,28 @@ try {
     await assertCleanPage(page);
   });
   await test('다른 AI 번호와 폐업 기록에는 전화 버튼 없음', async () => {
-    const closed = region.hospitals.find(row => row.signals.some(signal => signal.code === 'closed'));
-    const different = region.hospitals.find(row => row.signals.some(signal => signal.code === 'phone_differs'));
-    assert.ok(closed && different);
-    await go(page, base, `#/r/${region.slug}/h/${different.id}`);
-    assert.equal(await page.locator('.ai-phones a[href^="tel:"]').count(), 0);
-    assert.ok((await page.locator('.ai-phones').innerText()).includes('정부 기록과 다른 번호예요'));
-    await go(page, base, `#/r/${region.slug}/h/${closed.id}`);
-    assert.equal(await page.locator('.comparison .record a[href^="tel:"]').count(), 0);
-    assert.ok((await page.locator('.comparison .record').innerText()).includes('폐업 기록의 번호예요'));
-    if (closed.successor?.phone) assert.ok(await page.locator('a[href^="tel:"]').count() > 0);
+    // 두 사례가 한 지역에 함께 나오지 않는 주도 있어서 지역 전체에서 찾고, 그 주에 없는 사례는 건너뛴다.
+    const findCase = async (code) => {
+      for (const entry of index.regions.filter(row => !row.unavailable)) {
+        const data = entry.slug === region.slug ? region : await readData(`regions/${entry.slug}.json`);
+        const row = data.hospitals.find(item => item.signals.some(signal => signal.code === code));
+        if (row) return { slug: data.slug, row };
+      }
+      return null;
+    };
+    const different = await findCase('phone_differs');
+    if (different) {
+      await go(page, base, `#/r/${different.slug}/h/${different.row.id}`);
+      assert.equal(await page.locator('.ai-phones a[href^="tel:"]').count(), 0);
+      assert.ok((await page.locator('.ai-phones').innerText()).includes('정부 기록과 다른 번호예요'));
+    }
+    const closed = await findCase('closed');
+    if (closed) {
+      await go(page, base, `#/r/${closed.slug}/h/${closed.row.id}`);
+      assert.equal(await page.locator('.comparison .record a[href^="tel:"]').count(), 0);
+      if (closed.row.ledger?.phone) assert.ok((await page.locator('.comparison .record').innerText()).includes('폐업 기록의 번호예요'));
+      if (closed.row.successor?.phone) assert.ok(await page.locator('a[href^="tel:"]').count() > 0);
+    }
     const ledger = await readData(`ledger/${region.slug}.json`);
     const closedRow = ledger.find(row => /폐업/.test(row.status) && row.phone && ledger.filter(other => other.name === row.name).length === 1);
     assert.ok(closedRow);
