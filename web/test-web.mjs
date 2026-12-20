@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { playwright, serve, go, ready, chooseData, assertCleanPage, assertSceneChrome, webRoot, readData } from './test-support.mjs';
+import { sceneCases } from './test-scene-cases.mjs';
 
 const baseArg = process.argv.slice(2).find((arg) => /^https?:\/\//.test(arg));
 const local = baseArg ? null : await serve();
@@ -256,6 +257,33 @@ try {
         assert.ok(text.includes('출처: 행정안전부 지방행정 인허가 데이터(동물병원)'));
       }
     }
+  });
+  for (const fixture of sceneCases(region, active)) await test(fixture.name, async () => {
+    const fixturePage = await context.newPage();
+    watch(fixturePage);
+    const data = fixture.region;
+    await fixturePage.route('**/data/index.json', route => route.fulfill({ json: {
+      ...index, regions: [{ ...index.regions.find(row => row.slug === data.slug), check: fixture.check ?? 1, hospitals: data.hospitals.length }]
+    } }));
+    await fixturePage.route(`**/data/regions/${data.slug}.json`, route => route.fulfill({ json: data }));
+    await fixturePage.route(`**/data/ledger/${data.slug}.json`, route => route.fulfill({ json: fixture.ledger || [active] }));
+    await go(fixturePage, base, `#scene-${fixture.scene}`);
+    await fixturePage.evaluate(() => {
+      for (const details of document.querySelectorAll('main details')) details.open = true;
+    });
+    const text = await fixturePage.locator('#scene-panel').innerText();
+    for (const phrase of fixture.include) assert.ok(text.includes(phrase), fixture.name + ': ' + phrase);
+    for (const phrase of fixture.exclude || []) assert.ok(!text.includes(phrase), fixture.name + ': ' + phrase);
+    for (const phrase of fixture.mainIncludes || []) assert.ok((await fixturePage.locator('main').innerText()).includes(phrase));
+    if (fixture.heading) assert.equal(await fixturePage.locator('main h1').innerText(), fixture.heading);
+    for (const value of fixture.underlines || []) {
+      assert.ok((await fixturePage.locator('.quote .diff').allTextContents()).includes(value));
+      assert.ok((await fixturePage.locator('.data-list .diff').allTextContents()).includes(value));
+    }
+    for (const value of fixture.quoteUnderlines || []) assert.ok((await fixturePage.locator('.quote .diff').allTextContents()).includes(value));
+    if (fixture.omitted) assert.ok((await fixturePage.locator('.quote').allTextContents()).some(text => text.includes('답변 문장은 싣지 않고')));
+    await assertCleanPage(fixturePage);
+    await fixturePage.close();
   });
   await test('일반 화면의 장면 안내 숨김', async () => {
     await go(page, base, '#/');

@@ -255,8 +255,28 @@
   }
   function mentionHTML(m, region, h) {
     const changed = key => h.signals.some(s => s.field === key && (s.model === m.model || s.models?.includes(m.model)) && s.code !== 'others_agree_with_ledger');
+    const snippet = cleanText(m.snippet);
+    const spans = ['phone', 'address'].flatMap(key => {
+      const value = m[key];
+      if (!value || !changed(key)) return [];
+      const exact = snippet.indexOf(value);
+      if (exact >= 0) return [{ start: exact, end: exact + value.length }];
+      const escapePattern = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const pattern = key === 'phone' ? String(value).replace(/\D/g, '').split('').join('[\\s.()\\-]*') :
+        String(value).split(/[\s,()]+/).filter(Boolean).map(escapePattern).join('[\\s,()]*');
+      if (!pattern) return [];
+      const match = new RegExp(pattern).exec(snippet);
+      return match ? [{ start: match.index, end: match.index + match[0].length }] : [];
+    }).sort((a, b) => a.start - b.start);
+    let quote = '', end = 0;
+    for (const span of spans) {
+      if (span.start < end) continue;
+      quote += esc(snippet.slice(end, span.start)) + '<span class="diff">' + esc(snippet.slice(span.start, span.end)) + '</span>';
+      end = span.end;
+    }
+    quote += esc(snippet.slice(end));
     return '<article class="mention"><div class="row between"><h3>' + esc(modelName(m.model, region)) + '</h3><small class="muted">' + (Number.isFinite(m.rank) ? m.rank + '번째 언급' : '') + '</small></div>' +
-      '<blockquote class="quote">' + esc(cleanText(m.snippet) || '답변 문장은 싣지 않고, 이름을 언급한 사실만 보여 드려요.') + '</blockquote><dl class="data-list">' +
+      '<blockquote class="quote">' + (quote || '답변 문장은 싣지 않고, 이름을 언급한 사실만 보여 드려요.') + '</blockquote><dl class="data-list">' +
       field('AI가 적은 번호', m.phone ? phone(m.phone) : '번호를 적지 않았어요', changed('phone')) +
       field('AI가 적은 주소', m.address || '주소를 적지 않았어요', changed('address')) + '</dl>' +
       '</article>';
@@ -424,17 +444,55 @@
     sources(); navigation(null, 'about');
   }
   const scenes = [
-    ['추천받은 병원에 폐업 기록이 있어요', 'AI 문장과 폐업일을 함께 확인하세요.', '정부 기록의 폐업일과 같은 주소의 영업 기록을 볼 수 있어요.'],
-    ['AI마다 전화번호와 주소가 달라요', '밑줄 친 두 값을 비교하세요.', '두 번호와 근거로 든 글을 확인할 수 있어요.'],
-    ['같은 주소에 다른 이름의 병원이 있어요', '주소로 찾은 기록을 살펴보세요.', '판정을 미룬 이유와 현재 기록의 이름을 볼 수 있어요.'],
-    ['옆 지역 병원을 소개받았어요', '정부 기록의 주소를 확인하세요.', 'AI가 적은 동네와 기록 주소를 비교할 수 있어요.'],
-    ['받은 이름과 번호를 직접 확인해요', '입력을 바꾸고 확인을 눌러 보세요.', '입력한 번호와 주소가 같은지 알 수 있어요.'],
-    ['꼭 확인할 곳이 없는 동네예요', '확인표를 보고 다른 동네도 검색하세요.', '확인한 병원 수와 측정하지 않는 지역 안내를 볼 수 있어요.']
+    ['추천받은 병원에 폐업 기록이 있어요', 'AI가 든 병원 이름과 폐업일을 함께 확인하세요.', '정부 기록의 폐업일을 볼 수 있어요.'],
+    ['AI가 적은 번호나 주소가 정부 기록과 달라요', '밑줄 친 두 값을 비교하세요.', 'AI가 적은 값과 정부 기록의 값을 나란히 볼 수 있어요.'],
+    ['같은 주소에 다른 이름의 병원이 있어요', '주소로 찾은 기록을 살펴보세요.', '주소로 찾은 정부 기록의 이름을 볼 수 있어요.'],
+    ['옆 지역 병원을 소개받았어요', '정부 기록의 주소를 확인하세요.', '질문한 동네와 정부 기록의 주소를 비교할 수 있어요.'],
+    ['받은 이름과 번호를 직접 확인해요', '입력을 바꾸고 확인을 눌러 보세요.', '입력한 내용과 정부 기록을 비교할 수 있어요.'],
+    ['꼭 확인할 곳이 없는 동네예요', '확인표를 보고 다른 동네도 검색하세요.', '이 동네에서 확인한 병원 수를 볼 수 있어요. 다른 동네는 첫 화면에서 검색해 보세요.']
   ];
-  function sceneChrome(n) {
+  function sceneChrome(n, details = {}) {
     document.body.classList.toggle('scene-mode', !!n);
     if (!n) { $('#scene-bar').innerHTML = ''; $('#scene-panel').innerHTML = ''; return; }
-    const [story, action, success] = scenes[n - 1];
+    let [story, action, success] = scenes[n - 1];
+    if (details.pending) {
+      action = '이번 주 사례를 불러오고 있어요.';
+      success = '자료를 불러온 뒤 확인할 내용을 안내해요.';
+    } else if (details.unavailable) {
+      story = '이번 주에는 이런 사례가 없어요';
+      action = '다음 장면이나 다른 동네를 살펴보세요.';
+      success = '다른 동네의 확인표는 서비스 첫 화면에서 열 수 있어요.';
+    } else if (details.failed) {
+      story = '자료를 불러오지 못했어요';
+      action = '인터넷 연결을 확인하고 다시 시도하세요.';
+      success = '자료를 불러온 뒤 확인할 내용을 안내해요.';
+    } else if (details.hospital) {
+      const h = details.hospital;
+      if (n === 1) {
+        if (!h.ledger?.closed_on) {
+          action = 'AI가 든 병원 이름과 정부 기록의 영업 상태를 확인하세요.';
+          success = '정부 기록의 영업 상태를 볼 수 있어요. 폐업일은 적혀 있지 않아요.';
+        } else if (h.successor) success = '정부 기록의 폐업일과 같은 주소의 영업 기록을 볼 수 있어요.';
+      }
+      if (n === 2 && h.citations?.some(c => safeURL(c.url))) success += ' AI가 근거로 든 글도 살펴볼 수 있어요.';
+      if (n === 3 && !h.address_record) {
+        action = '판정 이유와 정부 기록을 살펴보세요.';
+        success = '같은 주소에 다른 이름이 있다는 판정 근거를 볼 수 있어요.';
+      }
+      if (n === 5) {
+        const result = state.direct;
+        if (!$('#check-form')) {
+          story = '정부 기록을 준비하지 못했어요';
+          action = '다른 동네의 확인표를 살펴보세요.';
+          success = '이 동네는 지금 직접 확인할 수 없어요.';
+        } else if (result?.record) {
+          const fields = [result.values.phone && '번호', result.values.address && '주소'].filter(Boolean);
+          success = fields.length ? '입력한 ' + fields.join('와 ') + '를 정부 기록과 비교한 결과를 볼 수 있어요.' : '이름으로 찾은 정부 기록을 볼 수 있어요.';
+        } else {
+          success = '입력한 이름을 이 동네의 정부 기록에서 찾은 결과를 볼 수 있어요.';
+        }
+      }
+    }
     $('#scene-bar').innerHTML = '<div class="scene-bar"><div><strong>둘러보기 ' + n + '/6</strong><small>' + action + '</small></div><a href="' + (n === 6 ? '#/' : '#scene-' + (n + 1)) + '">' + (n === 6 ? '처음' : '다음') + '</a></div>';
     $('#scene-panel').innerHTML = '<div class="scene-note"><p>둘러보기 ' + n + ' / 6</p><h2>' + story + '</h2><dl><div><dt>지금 할 일</dt><dd>' + action + '</dd></div><div><dt>확인할 내용</dt><dd>' + success + '</dd></div></dl><a class="text-button" href="#/">서비스 첫 화면으로</a></div>';
   }
@@ -444,21 +502,28 @@
       const entry = state.index.regions.find(r => !r.unavailable && r.check === 0 && r.hospitals > 0);
       if (entry) {
         const region = await load('regions/' + entry.slug + '.json');
-        if (token === state.token) return renderRegion(region);
+        if (token === state.token) { sceneChrome(n); return renderRegion(region); }
         return;
       }
     } else {
       const codes = { 1: ['closed'], 2: ['phone_differs', 'address_differs'], 3: ['renamed_at_address'], 4: ['other_region'], 5: ['phone_differs'] };
-      const found = await findCase(h => h.signals.some(s => codes[n].includes(s.code)), n === 4 ? '전주시' : '마포구');
+      const matches = h => h.signals.some(s => codes[n].includes(s.code));
+      const found = (n === 1 ? await findCase(h => matches(h) && h.successor) : null) ||
+        await findCase(matches, n === 4 ? '전주시' : '마포구');
       if (token !== state.token) return;
       if (found) {
         if (n === 5) {
-          const m = found.hospital.mentions.find(m => m.phone) || found.hospital.mentions[0];
-          return renderDirect(found.region, { name: found.hospital.name, phone: m?.phone, address: m?.address });
+          const h = found.hospital;
+          const m = h.mentions.find(m => m.phone && h.signals.some(s => s.code === 'phone_differs' && (s.model === m.model || s.models?.includes(m.model)))) || h.mentions.find(m => m.phone) || h.mentions[0];
+          await renderDirect(found.region, { name: h.name, phone: m?.phone, address: m?.address });
+          if (token === state.token) sceneChrome(n, found);
+          return;
         }
+        sceneChrome(n, found);
         return renderDetail(found.region, found.hospital);
       }
     }
+    sceneChrome(n, { unavailable: true });
     main.innerHTML = empty('이번 주에는 이런 사례가 없어요', '다음 장면이나 다른 동네의 확인표를 살펴보세요.', '<a class="button primary" href="#/">동네 고르기</a>');
     sources(); navigation(null, 'home');
   }
@@ -492,7 +557,7 @@
     if (hash === '#main') { main.focus(); document.body.dataset.ready = 'true'; return; }
     state.scene = Number(hash.match(/^#scene-([1-6])$/)?.[1] || 0);
     state.region = null; state.direct = null; state.candidates = []; state.filter = 'all'; state.search = ''; state.expanded = false;
-    sceneChrome(state.scene);
+    sceneChrome(state.scene, { pending: true });
     main.innerHTML = '<div class="skeleton" role="status" aria-label="자료를 불러오고 있어요"><div></div><div></div><div></div></div>';
     sources();
     try {
@@ -530,6 +595,7 @@
       if (state.scene === 5 && $('#check-result')) $('#check-result').scrollIntoView({ block: 'start', behavior: 'auto' });
     } catch {
       if (token !== state.token) return;
+      sceneChrome(state.scene, { failed: true });
       main.innerHTML = location.protocol === 'file:' ? empty('이 화면은 웹 서버로 열어야 해요', '프로젝트 폴더에서 아래 명령을 실행한 뒤 http://localhost:8000을 열어 주세요.', '<code class="server-command">python3 -m http.server 8000 --directory web</code>') : empty('자료를 불러오지 못했어요', '인터넷 연결을 확인한 뒤 다시 시도해 주세요.', '<button class="button primary" data-action="retry">다시 시도</button>');
       sources(); navigation(null, 'error');
     } finally {
