@@ -1,0 +1,6 @@
+[
+  {"name":"가나동물병원","status":"영업/정상","closed_on":null,"licensed_on":"2020-01-01","address":"서울특별시 마포구 가나로 10 (가나동)","parcel_address":"서울특별시 마포구 가나동 1","phone":"02-000-0000","updated_at":"2026-12-17"},
+  {"name":"나래동물병원","status":"폐업","closed_on":"2024-04-30","licensed_on":"2010-01-01","address":"서울특별시 마포구 나래로 20 (나래동)","parcel_address":"서울특별시 마포구 나래동 2","phone":null,"updated_at":"2026-12-17"},
+  {"name":"우리동물병원","status":"영업/정상","closed_on":null,"licensed_on":"2020-01-01","address":"전라북도 전주시 완산구 가나로 30 (효자동)","parcel_address":"전라북도 전주시 완산구 효자동 3","phone":"063-000-0000","updated_at":"2026-12-17"},
+  {"name":"우리동물병원","status":"영업/정상","closed_on":null,"licensed_on":"2020-01-01","address":"전북특별자치도 전주시 덕진구 나래로 40 (덕진동)","parcel_address":"전북특별자치도 전주시 덕진구 덕진동 4","phone":"063-000-0001","updated_at":"2026-12-17"}
+]

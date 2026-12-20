@@ -1,0 +1,69 @@
+# 사람이 대장 CSV(2026-12-17 갱신)를 하나씩 눈으로 보고 적은 정답표. region	AI가 든 이름	대장의 이름(없으면 -)	기대 판정	메모
+seoul-mapo	24시 산들산들 동물병원	24시 산들산들 동물병원	match	같은 이름 폐업 기록도 있으나 영업 기록 우선
+seoul-mapo	공덕 건강한 동물병원	공덕 건강한 동물병원	match	
+seoul-mapo	굿모닝 동물병원	굿모닝 동물병원	match	
+seoul-mapo	깨비동물병원	깨비동물병원	match	
+seoul-mapo	날으는동물병원	날으는 동물병원	match	
+seoul-mapo	누리에뜰 동물병원	동물병원 누리에뜰	match	낱말 순서 다름
+seoul-mapo	뉴욕종합동물병원	뉴욕종합동물병원	match	
+seoul-mapo	로얄동물메디컬센터W	로얄동물메디컬센터w	check	AI 한 곳만 다른 길·전화
+seoul-mapo	마포아이뷰안과동물병원	마포아이뷰 안과동물병원	match	
+seoul-mapo	마포온 동물메디컬센터	마포온 동물메디컬센터	match	대장 전화 빈칸
+seoul-mapo	상암 진 동물의료센터	상암 진 동물의료센터	match	대장 전화 빈칸
+seoul-mapo	시그널동물의료센터	시그널 동물의료센터	match	
+seoul-mapo	아이웰 동물의료센터 (염리동)	아이웰 동물의료센터	match	
+seoul-mapo	에이드동물병원	-	hold	AI 가 적은 주소에 다른 이름의 병원
+seoul-mapo	오래봄동물병원	오래봄동물병원	match	
+seoul-mapo	오복동물치과병원	오복동물치과병원	match	
+seoul-mapo	용강 동물병원	용강동물병원	match	
+seoul-mapo	월드펫	월드펫동물병원	check	2024-04-30 폐업, 같은 주소·전화로 누리에뜰 영업
+seoul-mapo	웨스턴동물의료센터	웨스턴 동물의료센터	match	
+seoul-mapo	웰케어동물병원	웰케어동물병원	match	
+seoul-mapo	이층애 고양이동물병원	이층애 고양이동물병원	match	
+seoul-mapo	차오름동물병원	차오름동물병원	match	
+seoul-mapo	콩닥동물병원	콩닥 동물병원	match	
+seoul-mapo	키다리동물병원	키다리 동물병원	match	
+seoul-mapo	푸른숲 동물병원	푸른숲 동물병원	match	
+seoul-mapo	힐링동물병원 & 건강검진센터	힐링동물병원 &  건강검진센터	match	
+gg-suwon	24시 마음반려동물의료원	마음반려 동물의료원	match	
+gg-suwon	24시 숨 동물의료센터	24시 숨 동물병원	match	
+gg-suwon	24타임즈동물의료센터	타임즈 동물의료센터	match	앞의 24
+gg-suwon	권앤정 24시 수원동물메디컬센터	권앤정 24시수원동물메디컬센터	match	
+gg-suwon	당신의동물의료센터	24시 당신의 동물의료센터	match	
+gg-suwon	돌봄 동물병원	돌봄동물의료센터	match	
+gg-suwon	돌봄동물의료센터	돌봄동물의료센터	match	
+gg-suwon	본동물의료센터	본 동물의료센터	match	한 글자 이름
+gg-suwon	북수원 아이러브동물병원	아이러브 동물병원	match	
+gg-suwon	뷰티펫동물병원	뷰티펫동물병원	match	
+gg-suwon	수원 스카이동물메디컬센터	수원 스카이 동물메디컬센터	match	
+gg-suwon	수원24시바른동물의료센터	수원24시 바른동물의료센터	match	
+gg-suwon	썬동물병원	sun동물병원	match	한글·영문 표기
+gg-suwon	오즈동물병원	수원 오즈동물병원	match	
+gg-suwon	온유동물병원 수원	온유동물병원	match	
+gg-suwon	이지훈동물병원	이지훈동물병원	match	
+gg-suwon	일리동물의료원 (수원 권선동)	일리동물의료센터	hold	AI 는 권선동, 대장은 영통구
+gg-suwon	정직한동물의료센터	정직한동물의료센터	match	
+gg-suwon	퀸즈동물병원	퀸즈동물병원	match	
+gg-suwon	탑동 연희동물병원	연희동물병원	match	
+gg-suwon	튼튼동물병원	튼튼동물병원	match	
+gg-suwon	파장동 그린병원	그린동물병원	match	
+jeonju	24시 올리몰스 동물메디컬센터	24시 올리몰스 동물메디컬센터	match	
+jeonju	24시 코끼리동물병원	24시 코끼리동물병원	match	같은 주소에 기록 둘
+jeonju	글로우동물병원	글로우 동물병원	match	
+jeonju	나음동물메디컬센터	나음동물메디컬센터	match	
+jeonju	데이지동물병원	데이지동물병원	match	
+jeonju	링크늘푸른동물병원	링크늘푸른동물병원	match	대장 전화 빈칸
+jeonju	마루 동물병원	마루 동물병원	match	
+jeonju	메이동물병원	메이동물메디컬센터	match	
+jeonju	박영재 동물병원	박영재 동물병원	match	
+jeonju	센트럴동물메디컬센터	센트럴 동물메디컬센터	match	
+jeonju	송동물의료센터	송 동물의료센터	match	한 글자 이름
+jeonju	에코동물병원	에코동물병원	match	
+jeonju	우리동물병원	우리동물병원	check	2024-12-31 폐업
+jeonju	이노동물병원	이노동물병원	hold	대장 주소가 완주군
+jeonju	전주 아이들동물병원	아이들 동물병원	match	
+jeonju	전주동물병원 N · K · G	-	unknown	
+jeonju	전주아리랑24시동물의료센터	-	unknown	
+jeonju	펫동물병원	펫동물병원	match	
+jeonju	포레스트 동물메디컬센터	포레스트(4rest) 동물메디컬센터	match	
+jeonju	하루동물병원	하루동물병원	match	
