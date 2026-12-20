@@ -1,0 +1,50 @@
+name: 동물병원 기록 주간 대조
+
+on:
+  schedule:
+    - cron: '0 21 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: weekly-hospital-records
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: 규칙 시험
+        run: python3 -m unittest discover -s tests -v
+      - name: 이전 수집 자료 복원
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache
+          key: hospital-source-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: hospital-source-
+      - name: 이번 주 자료 대조
+        env:
+          GENRANK_API_KEY: ${{ secrets.GENRANK_API_KEY }}
+        run: python3 -m pipeline.build
+      - name: 수집 자료 보관
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache
+          key: hospital-source-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: 바뀐 결과 저장
+        run: |
+          git add web/data
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m '이번 주 동물병원 기록 대조'
+            git push
+          fi

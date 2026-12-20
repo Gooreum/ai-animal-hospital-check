@@ -1,0 +1,46 @@
+name: 화면 배포
+
+# web/ 폴더를 GitHub Pages 로 올린다.
+# 주간 대조 작업이 web/data 를 고쳐 커밋하면(그 커밋은 push 이벤트를 일으키지 않는다) 그 작업이 끝난 뒤에도 한 번 더 올린다.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - '.github/workflows/pages.yml'
+  workflow_run:
+    workflows: ['동물병원 기록 주간 대조']
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: 화면 파일만 추리기
+        run: |
+          mkdir _site
+          rsync -a --exclude '*.mjs' --exclude '*.py' --exclude 'ASSETS.md' web/ _site/
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
