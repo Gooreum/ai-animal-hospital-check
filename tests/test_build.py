@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from pipeline.build import build_region, counts, run, trim_snippets
 from pipeline.genrank import RateLimited, read_json, write_json
-from pipeline.evaluate import evaluate
+from pipeline.evaluate import evaluate, compare_cases
 from pipeline.ledger import COLUMNS
 
 
@@ -112,7 +112,7 @@ class BuildRegionTests(unittest.TestCase):
         rendered = json.dumps(out, ensure_ascii=False)
         self.assertNotIn('response_text', rendered)
         self.assertNotIn(long_text, rendered)
-        self.assertLessEqual(len(hospital['mentions'][0]['snippet']), 160)
+        self.assertIsNone(hospital['mentions'][0]['snippet'])
 
 
     def test_parenthetical_district_difference_is_note(self):
@@ -225,6 +225,100 @@ class BuildRunTests(unittest.TestCase):
         self.assertEqual(second['totals']['hospitals'], 1)
         self.assertEqual(len(read_json(self.root / 'web/data/history.json')), 1)
         self.assertIn('출처: GenRank.com', json.dumps(second, ensure_ascii=False))
+
+    def test_explicit_week_uses_older_cache_and_replaces_newer_output(self):
+        write_json(self.root / '.cache/results/2026-12-20/sample-region.json',
+                   payload('새이름동물병원', week='2026-12-20'))
+        self.assertEqual(self.execute(offline=True)['week_start'], '2026-12-20')
+        with patch('pipeline.genrank.Client.get', side_effect=AssertionError('네트워크 금지')), \
+             patch('pipeline.ledger.download_ledger', side_effect=AssertionError('네트워크 금지')):
+            index = self.execute(offline=True, week='2026-12-13')
+        self.assertEqual(index['week_start'], '2026-12-13')
+        document = read_json(self.root / 'web/data/regions/sample-region.json')
+        self.assertEqual(document['hospitals'][0]['name'], '가나동물병원')
+        self.assertFalse(document['stale'])
+
+    def test_explicit_week_does_not_reuse_missing_region_cache_or_output(self):
+        second_region = dict(REGION, id='region-b', slug='second-region')
+        write_json(self.root / '.cache/regions.json', {'regions':[PARENT, REGION, second_region]})
+        write_json(self.root / '.cache/results/2026-12-20/second-region.json', payload(week='2026-12-20'))
+        self.execute(offline=True)
+        index = self.execute(offline=True, week='2026-12-13')
+        missing = read_json(self.root / 'web/data/regions/second-region.json')
+        self.assertTrue(missing['unavailable'])
+        self.assertEqual(missing['hospitals'], [])
+        self.assertIsNone(missing['week_start'])
+        self.assertEqual(index['totals']['hospitals'], 1)
+
+    def test_explicit_week_partial_run_excludes_previous_summaries(self):
+        second_region = dict(REGION, id='region-b', slug='second-region')
+        write_json(self.root / '.cache/regions.json', {'regions':[PARENT, REGION, second_region]})
+        write_json(self.root / '.cache/results/2026-12-20/second-region.json', payload(week='2026-12-20'))
+        self.execute(offline=True)
+        index = self.execute(offline=True, selected=['sample-region'], week='2026-12-13')
+        self.assertEqual([region['slug'] for region in index['regions']], ['sample-region'])
+        history = read_json(self.root / 'web/data/history.json')
+        selected = next(entry for entry in history if entry['week_start'] == '2026-12-13')
+        self.assertEqual(selected['totals']['hospitals'], 1)
+
+    def test_missing_selected_week_fails_without_changing_outputs(self):
+        self.execute(offline=True)
+        before = {path: path.read_bytes() for path in (self.root / 'web/data').rglob('*.json')}
+        with self.assertRaisesRegex(ValueError, '2026-12-06.*자료'):
+            self.execute(offline=True, week='2026-12-06')
+        self.assertEqual(before, {path: path.read_bytes() for path in before})
+
+    def test_week_requires_offline_and_valid_iso_date(self):
+        for week in ('2026-02-30', '20261213', '../2026-12-13', '2026-1-1'):
+            with self.subTest(week=week), self.assertRaisesRegex(ValueError, 'YYYY-MM-DD'):
+                self.execute(offline=True, week=week)
+        with self.assertRaisesRegex(ValueError, '--offline'):
+            self.execute(week='2026-12-13')
+
+    def test_evaluate_explicit_week_selects_old_result(self):
+        fixtures = [{'region':'sample-region', 'name':'가나동물병원', 'expected':'match'}]
+        write_json(self.root / '.cache/results/2026-12-20/sample-region.json',
+                   payload('새이름동물병원', week='2026-12-20'))
+        self.assertFalse(compare_cases(fixtures, root=self.root)[0]['correct'])
+        self.assertTrue(compare_cases(fixtures, root=self.root, week='2026-12-13')[0]['correct'])
+
+    def test_evaluate_missing_week_fails_instead_of_using_latest(self):
+        fixtures = [{'region':'sample-region', 'name':'가나동물병원', 'expected':'match'}]
+        with self.assertRaisesRegex(ValueError, '2026-12-20.*자료'):
+            compare_cases(fixtures, root=self.root, week='2026-12-20')
+
+    def test_cache_week_mismatch_is_not_accepted_as_requested_week(self):
+        write_json(self.root / '.cache/results/2026-12-20/sample-region.json', payload())
+        with self.assertRaisesRegex(ValueError, '2026-12-20.*자료'):
+            self.execute(offline=True, week='2026-12-20')
+        fixtures = [{'region':'sample-region', 'name':'가나동물병원', 'expected':'match'}]
+        with self.assertRaisesRegex(ValueError, '2026-12-20.*자료'):
+            compare_cases(fixtures, root=self.root, week='2026-12-20')
+
+    def test_evaluate_invalid_week_is_reported_even_without_cases(self):
+        for week in ('2026-02-30', '../2026-12-13', '20261213'):
+            with self.subTest(week=week), self.assertRaisesRegex(ValueError, 'YYYY-MM-DD'):
+                evaluate(self.root / 'missing.tsv', root=self.root, week=week)
+
+    def test_evaluate_selected_week_skips_regions_without_that_week(self):
+        second_region = dict(REGION, id='region-b', slug='second-region')
+        write_json(self.root / '.cache/regions.json', {'regions':[PARENT, REGION, second_region]})
+        write_json(self.root / '.cache/results/2026-12-20/second-region.json', payload(week='2026-12-20'))
+        fixtures = [{'region':slug, 'name':'가나동물병원', 'expected':'match'}
+                    for slug in ('sample-region', 'second-region')]
+        results = compare_cases(fixtures, root=self.root, week='2026-12-13')
+        self.assertTrue(results[0]['correct'])
+        self.assertTrue(results[1]['skipped'])
+        self.assertIsNone(results[1]['actual'])
+
+    def test_cli_passes_week_to_build_and_evaluate(self):
+        from pipeline import build, evaluate as evaluation
+        with patch('pipeline.build.run') as build_run:
+            self.assertEqual(build.main(['--offline', '--week', '2026-12-13']), 0)
+        build_run.assert_called_once_with(True, None, week='2026-12-13')
+        with patch('pipeline.evaluate.evaluate', return_value=0) as evaluate_run:
+            self.assertEqual(evaluation.main(['golden.tsv', '--week', '2026-12-13']), 0)
+        evaluate_run.assert_called_once_with(['golden.tsv'], week='2026-12-13')
 
     def test_rate_limit_preserves_existing_region(self):
         self.execute(offline=True)
@@ -380,9 +474,56 @@ class TrimSnippetsTest(unittest.TestCase):
                     {'snippet': '같은 글에서 가나동물병원이 나옵니다.', 'phone': None, 'address': None}]
         trim_snippets(mentions, 'check')
         self.assertIsNone(mentions[0]['snippet'])
-        self.assertEqual(mentions[1]['snippet'], '같은 글에서 가나동물병원이 나옵니다.')
+        self.assertIsNone(mentions[1]['snippet'])
 
-    def test_no_overtreatment_praise_is_not_a_complaint(self):
+    def test_no_overtreatment_praise_is_removed(self):
         mentions = [{'snippet': '과잉진료 없이 02-123-4567', 'phone': '02-123-4567', 'address': None}]
         trim_snippets(mentions, 'match')
-        self.assertIsNotNone(mentions[0]['snippet'])
+        self.assertEqual(mentions[0]['snippet'], '…02-123-4567')
+
+    def test_no_contact_removes_emergency_care_story_for_every_verdict(self):
+        for verdict in ('match', 'check', 'hold', 'unknown'):
+            mentions = [{'snippet':'가나동물병원은 같은 글에서 주말 응급 상담이 어려웠던 경험도 언급되어 있어요.',
+                         'phone':None, 'address':None}]
+            trim_snippets(mentions, verdict, '가나동물병원')
+            self.assertIsNone(mentions[0]['snippet'])
+
+    def test_negative_review_after_address_is_removed(self):
+        mentions = [{'snippet':'여수동물병원(서교동, 좌수영로 32)에 대해서는 매우 부정적인 후기도 있었습니다.',
+                     'phone':None, 'address':'좌수영로 32 서교동'}]
+        trim_snippets(mentions, 'check', '여수동물병원')
+        self.assertEqual(mentions[0]['snippet'], '여수동물병원(서교동, 좌수영로 32…')
+        self.assertNotIn('부정적', mentions[0]['snippet'])
+
+    def test_evaluation_between_name_and_contact_keeps_values_only(self):
+        for praise in ('평점 4.6', '친절하고 꼼꼼하다는 평', '과잉진료 없고 저렴하다는 평', '장비는부족하지만 진심추천'):
+            mentions = [{'snippet':f'가나동물병원 {praise}, 가나로 10, 02-123-4567입니다.',
+                         'phone':'02-123-4567', 'address':'가나로 10'}]
+            trim_snippets(mentions, 'match', '가나동물병원')
+            snippet = mentions[0]['snippet']
+            self.assertIsNotNone(snippet)
+            self.assertIn('가나동물병원', snippet)
+            self.assertIn('가나로 10', snippet)
+            self.assertIn('02-123-4567', snippet)
+            for word in ('어려웠', '부정적', '평점', '친절', '저렴', '추천'):
+                self.assertNotIn(word, snippet)
+
+    def test_single_sentence_and_exact_phone_format_are_preserved(self):
+        mentions = [{'snippet':'가나동물병원은 친절해요. 전화 02.123.4567이며 주소는 가나로 10입니다. 다시 추천해요.',
+                     'phone':'02-123-4567', 'address':'가나로 10'}]
+        trim_snippets(mentions, 'hold', '가나동물병원')
+        self.assertEqual(mentions[0]['snippet'], '…02.123.4567…')
+
+    def test_long_snippet_keeps_whole_values_within_limit(self):
+        mentions = [{'snippet':'가나동물병원 ' + '안내 ' * 60 + '02-123-4567 가나로 10',
+                     'phone':'02-123-4567', 'address':'가나로 10'}]
+        trim_snippets(mentions, 'match', '가나동물병원')
+        self.assertLessEqual(len(mentions[0]['snippet']), 160)
+        self.assertIn('02-123-4567', mentions[0]['snippet'])
+        self.assertIn('가나로 10', mentions[0]['snippet'])
+
+    def test_contact_not_present_in_snippet_is_not_invented(self):
+        mentions = [{'snippet':'가나동물병원은 친절하다는 평이 있어요.',
+                     'phone':'02-123-4567', 'address':'가나로 10'}]
+        trim_snippets(mentions, 'hold', '가나동물병원')
+        self.assertIsNone(mentions[0]['snippet'])

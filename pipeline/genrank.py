@@ -54,6 +54,15 @@ def response_week(payload):
     return week
 
 
+def validate_week(week):
+    try:
+        if date.fromisoformat(week).isoformat() == week:
+            return week
+    except (TypeError, ValueError):
+        pass
+    raise ValueError('주 날짜를 YYYY-MM-DD 형식으로 확인해 주세요.')
+
+
 def eligible_regions(payload):
     return [region for region in payload.get('regions', [])
             if any(leaf.get('key') == LEAF and leaf.get('published')
@@ -62,6 +71,8 @@ def eligible_regions(payload):
 
 def latest_cached(cache, slug, week=None):
     slug = safe_slug(slug)
+    if week is not None:
+        validate_week(week)
     root = Path(cache) / 'results'
     paths = [root / week / f'{slug}.json'] if week else sorted(root.glob(f'*/{slug}.json'), reverse=True)
     for path in paths:

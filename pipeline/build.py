@@ -9,7 +9,7 @@ import sys
 from urllib.parse import urlsplit
 
 from . import genrank, ledger
-from .extract import extract_mentions, address_hints
+from .extract import extract_mentions, address_hints, PHONE_RE, ROAD_RE, administrative_hints, _name_patterns
 from .names import normalize_name, match_name, DECORATIONS
 from .verdict import classify
 from .signals import make_signals, geography, public_record
@@ -18,8 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 VERDICTS = ('match', 'check', 'hold', 'unknown')
 MATCH_COUNTS = ('match_name_only', 'match_with_contact', 'check_closed')
 ORDER = {'check': 0, 'hold': 1, 'unknown': 2, 'match': 3}
-# 병원에 대한 불만·비판이 담긴 구절은 화면에 싣지 않는다. 이 도구는 평판을 옮기지 않는다.
-COMPLAINT = re.compile(r'불만|비추|비판|폭탄|불친절|불안|엇갈|바가지|비싸|과잉\s*진료(?:가|도|를|\s)*(?:있|많|우려|심)')
+# 좋은 평과 나쁜 평 모두 화면에 싣지 않는다.
+COMPLAINT = re.compile(r'불만|비추|비판|폭탄|불친절|불안|엇갈|바가지|비싸|과잉\s*진료|후기|평점|평가|부정|추천|친절|저렴|별점|점\)')
 LABELS = {'match': '기록과 맞음', 'check': '가기 전에 꼭 확인', 'hold': '판정 미룸', 'unknown': '기록에서 못 찾음'}
 
 
@@ -93,7 +93,7 @@ def build_region(region, payload, rows, parent='', stale=False):
         record = match['record']
         verdict = classify(signals, matched=bool(match['candidates']), active=bool(record and ledger.is_active(record)),
                            ambiguous=match['status'] == 'ambiguous')
-        trim_snippets(mentions, verdict)
+        trim_snippets(mentions, verdict, entity['name'])
         by_model = [{'model': cell['model_id'], 'trials': cell.get('trials'), 'mentions': cell.get('mentions')}
                     for cell in cells.get('cells', []) if cell.get('entity_id') == entity_id]
         item = {'id': entity_id, 'name': entity['name'], 'verdict': verdict, 'checked': checked,
@@ -122,18 +122,47 @@ def build_region(region, payload, rows, parent='', stale=False):
             'hospitals': hospitals, 'stale': stale, 'ledger_missing': not bool(local)}
 
 
-def trim_snippets(mentions, verdict):
-    """답변 구절은 대조에 필요한 것만 남긴다.
-
-    기록과 맞는 병원은 전화번호나 주소를 뽑은 구절만 두고, 불만·비판이 담긴 구절은 판정과 상관없이 뺀다.
-    """
+def trim_snippets(mentions, verdict, name=''):
+    """번호나 주소가 있는 문장에서 이름과 값 사이만 남긴다."""
     for mention in mentions:
-        snippet = mention.get('snippet')
-        if not snippet:
+        snippet = mention.get('snippet') or ''
+        mention['snippet'] = None
+        phone, address = mention.get('phone'), mention.get('address')
+        if not snippet or not (phone or address):
             continue
-        needed = verdict != 'match' or mention.get('phone') or mention.get('address')
-        if COMPLAINT.search(snippet) or not needed:
-            mention['snippet'] = None
+        spans = []
+        if phone:
+            digits = re.sub(r'\D', '', phone)
+            spans.extend(match.span() for match in PHONE_RE.finditer(snippet)
+                         if re.sub(r'\D', '', match.group()) == digits)
+        if address:
+            parts = [match.group() for match in ROAD_RE.finditer(address)] + administrative_hints(address)
+            for part in parts:
+                pattern = r'\s*'.join(re.escape(word) for word in part.split())
+                spans.extend(match.span() for match in re.finditer(
+                    r'(?<![가-힣a-zA-Z0-9])' + pattern + r'(?![가-힣a-zA-Z0-9-])', snippet))
+        if not spans:
+            continue
+        # 전화번호의 점과 평점의 소수점은 문장 끝으로 보지 않는다.
+        boundaries = [0, *(match.end() for match in re.finditer(r'[.!?](?=\s|$)|\n', snippet)), len(snippet)]
+        sentences = [(start, end, sorted(set(span for span in spans if start <= span[0] and span[1] <= end)))
+                     for start, end in zip(boundaries, boundaries[1:])]
+        start, end, values = max(sentences, key=lambda sentence: len(sentence[2]))
+        if not values:
+            continue
+        patterns = _name_patterns(name) if name else [re.compile(r'[가-힣a-zA-Z0-9]+동물(?:병원|의료센터|메디컬센터)')]
+        names = [match.span() for pattern in patterns for match in pattern.finditer(snippet, start, values[0][0])]
+        first = min((span[0] for span in names), default=values[0][0])
+        last = values[-1][1]
+        trimmed = ('…' if first else '') + snippet[first:last] + ('…' if last < len(snippet) else '')
+        if COMPLAINT.search(trimmed) or len(trimmed) > 160:
+            name_text = snippet[names[0][0]:names[0][1]] if names else ''
+            value_text = ', '.join(snippet[left:right] for left, right in values)
+            trimmed = f'{name_text}({value_text})' if name_text else value_text
+            if first or last < len(snippet) or names:
+                trimmed = '…' + trimmed + '…'
+        if len(trimmed) <= 160 and not COMPLAINT.search(trimmed):
+            mention['snippet'] = trimmed
 
 
 def counts(hospitals):
@@ -146,8 +175,12 @@ def counts(hospitals):
             'match_name_only': len(matches) - with_contact, 'match_with_contact': with_contact, 'check_closed': closed}
 
 
-def run(offline=False, selected=None, root=ROOT):
+def run(offline=False, selected=None, root=ROOT, week=None):
     root = Path(root)
+    if week is not None:
+        genrank.validate_week(week)
+        if not offline:
+            raise ValueError('--week를 쓰려면 --offline도 붙여 주세요.')
     cache, output = root / '.cache', root / 'web/data'
     client = genrank.Client(cache)
     collection_failed = False
@@ -170,6 +203,8 @@ def run(offline=False, selected=None, root=ROOT):
         regions = [r for r in regions if r['slug'] in selected]
     if not regions:
         raise ValueError('동물병원 질문을 공개한 지역이 없어요.')
+    if week is not None and not any(genrank.latest_cached(cache, r['slug'], week) for r in regions):
+        raise ValueError(f'{week} 주에 저장된 대상 지역 자료가 없어요.')
     all_regions = {r['id']: r for r in directory['regions']}
     ledger_path = cache / 'ledger/animal_hospitals.csv'
     ledger_stale = False
@@ -188,7 +223,7 @@ def run(offline=False, selected=None, root=ROOT):
     known_weeks = [genrank.response_week(p) for p in cached.values() if p]
     if previous_index.get('week_start'):
         known_weeks.append(previous_index['week_start'])
-    target_week = max(known_weeks, default=None)
+    target_week = week if week is not None else max(known_weeks, default=None)
     probe = None
     if not offline and not client.stopped:
         try:
@@ -197,7 +232,7 @@ def run(offline=False, selected=None, root=ROOT):
         except genrank.FetchError as error:
             print(str(error))
             collection_failed = True
-    summaries = {r['slug']: r for r in previous_index.get('regions', [])} if selected else {}
+    summaries = {r['slug']: r for r in previous_index.get('regions', [])} if selected and week is None else {}
     documents = {}
     for position, region in enumerate(regions):
         slug = genrank.safe_slug(region['slug'])
@@ -213,10 +248,10 @@ def run(offline=False, selected=None, root=ROOT):
                 print(f'{region["name_ko"]}: {error}')
         if payload is None:
             failed = True
-            payload = cached[slug]
+            payload = cached[slug] if week is None else None
         parent = all_regions.get(region.get('parent_id'), {}).get('name_ko', '')
         stale = failed or bool(payload and genrank.response_week(payload) != target_week)
-        old = genrank.read_json(output / 'regions' / f'{slug}.json')
+        old = genrank.read_json(output / 'regions' / f'{slug}.json') if week is None else None
         if stale and old and (not payload or old.get('week_start', '') >= genrank.response_week(payload)):
             document = {**old, 'stale': True}
         elif payload:
@@ -282,10 +317,11 @@ def run(offline=False, selected=None, root=ROOT):
 def main(argv=None):
     parser = argparse.ArgumentParser(description='동물병원 답변을 정부 인허가 기록과 대조해요.')
     parser.add_argument('--offline', action='store_true', help='네트워크를 쓰지 않고 저장된 자료만 읽어요.')
+    parser.add_argument('--week', help='--offline으로 읽을 주를 YYYY-MM-DD로 적어 주세요. 생략하면 가장 새 주를 읽어요.')
     parser.add_argument('--regions', help='지역 식별자를 쉼표로 구분해 주세요.')
     args = parser.parse_args(argv)
     try:
-        run(args.offline, [s.strip() for s in args.regions.split(',') if s.strip()] if args.regions else None)
+        run(args.offline, [s.strip() for s in args.regions.split(',') if s.strip()] if args.regions else None, week=args.week)
     except (ValueError, OSError, genrank.FetchError) as error:
         print('자료를 만들지 못했어요. ' + str(error), file=sys.stderr)
         return 1

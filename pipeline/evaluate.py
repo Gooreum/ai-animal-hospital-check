@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 from .build import ROOT, LABELS, build_region
-from .genrank import read_json, latest_cached
+from .genrank import read_json, latest_cached, validate_week
 from .ledger import read_ledger
 
 
@@ -43,14 +43,21 @@ def read_cases(paths):
     return cases
 
 
-def compare_cases(fixtures, root=ROOT):
+def compare_cases(fixtures, root=ROOT, week=None):
     root = Path(root)
+    if week is not None:
+        validate_week(week)
     directory = read_json(root / '.cache/regions.json')
     ledger_path = root / '.cache/ledger/animal_hospitals.csv'
     if not directory or not ledger_path.exists():
+        if week is not None:
+            raise ValueError('저장된 지역 목록이나 대장이 없어 대조할 수 없어요.')
         return None
     rows = read_ledger(ledger_path)
     regions = {r['slug']: r for r in directory['regions']}
+    if week is not None and not any(latest_cached(root / '.cache', slug, week)
+                                   for slug in {f.get('region', f.get('slug')) for f in fixtures} if slug in regions):
+        raise ValueError(f'{week} 주에 저장된 정답표 지역 자료가 없어요.')
     parents = {r['id']: r['name_ko'] for r in directory['regions']}
     documents, results = {}, []
     for fixture in fixtures:
@@ -61,7 +68,7 @@ def compare_cases(fixtures, root=ROOT):
         if not slug or not name or expected not in LABELS:
             raise ValueError('정답표의 지역, 병원 이름, 기대 판정을 확인해 주세요.')
         if slug not in documents:
-            payload = latest_cached(root / '.cache', slug) if slug in regions else None
+            payload = latest_cached(root / '.cache', slug, week) if slug in regions else None
             documents[slug] = build_region(regions[slug], payload, rows, parents.get(regions[slug].get('parent_id'), '')) if payload else None
         document = documents[slug]
         found = [h for h in document['hospitals'] if h['name'] == name] if document else []
@@ -79,12 +86,14 @@ def compare_cases(fixtures, root=ROOT):
     return results
 
 
-def evaluate(path, root=ROOT):
+def evaluate(path, root=ROOT, week=None):
+    if week is not None:
+        validate_week(week)
     fixtures = read_cases(path)
     if not fixtures:
         print('정답표가 없어 대조를 건너뛰어요.')
         return 0
-    results = compare_cases(fixtures, root)
+    results = compare_cases(fixtures, root, week)
     if results is None:
         print('저장된 지역 목록이나 대장이 없어 대조를 건너뛰어요.')
         return 0
@@ -111,9 +120,10 @@ def evaluate(path, root=ROOT):
 def main(argv=None):
     parser = argparse.ArgumentParser(description='손으로 확인한 정답표와 계산한 판정 및 대장 이름을 대조해요.')
     parser.add_argument('path', nargs='*', default=['tests/golden/*.tsv'], help='정답표 파일이나 폴더 경로')
+    parser.add_argument('--week', help='대조할 주를 YYYY-MM-DD로 적어 주세요. 생략하면 가장 새 주를 읽어요.')
     args = parser.parse_args(argv)
     try:
-        return evaluate(args.path or ['tests/golden/*.tsv'])
+        return evaluate(args.path or ['tests/golden/*.tsv'], week=args.week)
     except (ValueError, OSError) as error:
         print(str(error), file=sys.stderr)
         return 1
