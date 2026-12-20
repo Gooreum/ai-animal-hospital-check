@@ -145,6 +145,53 @@ try {
     assert.equal(await page.locator('#check-result a[href^="tel:"]').count(), 0);
     assert.ok((await page.locator('#check-result').innerText()).includes('폐업 기록의 번호예요'));
   });
+  const recordRows = await readData(`ledger/${region.slug}.json`);
+  const contactRecord = recordRows.find(row => row.phone && !row.closed_on && ['영업/정상', '영업', '정상', '영업중'].includes(row.status.replaceAll(' ', '')));
+  assert.ok(contactRecord, '전화번호가 있는 영업 기록이 필요해요.');
+  const recordCases = [
+    { name: '같은 영업 기록은 구역과 전화 버튼 하나', address: true, successor: true, count: 1 },
+    { name: '전화번호만 다른 기록은 한 번 표시', address: true, successor: true, key: 'phone', count: 1 },
+    ...['name', 'address', 'licensed_on'].map(key => ({ name: `${key}만 다른 영업 기록은 두 번 표시`, address: true, successor: true, key, count: 2 })),
+    { name: '주소로 찾은 기록만 있으면 한 번 표시', address: true, successor: false, count: 1 },
+    { name: '후속 영업 기록만 있으면 한 번 표시', address: false, successor: true, count: 1 },
+  ];
+  for (const fixture of recordCases) await test(fixture.name, async () => {
+    const data = structuredClone(region), row = data.hospitals.find(item => item.id === hospital.id);
+    row.ledger = null;
+    row.address_record = fixture.address ? structuredClone(contactRecord) : null;
+    row.successor = fixture.successor ? structuredClone(contactRecord) : null;
+    if (fixture.key) {
+      const different = recordRows.find(record => record[fixture.key] && record[fixture.key] !== contactRecord[fixture.key]);
+      assert.ok(different, `${fixture.key} 값이 다른 기록이 필요해요.`);
+      row.successor[fixture.key] = different[fixture.key];
+    }
+    const fixturePage = await context.newPage();
+    watch(fixturePage);
+    try {
+      await fixturePage.route(`**/data/regions/${data.slug}.json`, route => route.fulfill({ json: data }));
+      await go(fixturePage, base, `#/r/${data.slug}/h/${row.id}`);
+      assert.equal(await fixturePage.getByRole('heading', { name: '같은 주소에서 영업 중인 병원', exact: true }).count(), fixture.count);
+      assert.equal(await fixturePage.locator('main a[href^="tel:"]').count(), fixture.count);
+      await assertCleanPage(fixturePage);
+    } finally {
+      await fixturePage.close();
+    }
+  });
+  await test('생략한 구절에는 이름 언급 안내 표시', async () => {
+    const data = structuredClone(region), row = data.hospitals.find(item => item.id === hospital.id);
+    assert.ok(row.mentions.length);
+    row.mentions = [{ ...row.mentions[0], snippet: null }];
+    const fixturePage = await context.newPage();
+    watch(fixturePage);
+    try {
+      await fixturePage.route(`**/data/regions/${data.slug}.json`, route => route.fulfill({ json: data }));
+      await go(fixturePage, base, `#/r/${data.slug}/h/${row.id}`);
+      assert.equal(await fixturePage.locator('.quote').innerText(), '답변 문장은 싣지 않고, 이름을 언급한 사실만 보여 드려요.');
+      await assertCleanPage(fixturePage);
+    } finally {
+      await fixturePage.close();
+    }
+  });
   await test('근거 글 중복 합치기와 더 보기', async () => {
     const cited = region.hospitals.find(row => new Set(row.citations?.map(c => c.url)).size > 5);
     assert.ok(cited);

@@ -316,6 +316,9 @@
   function exportHTML() {
     return '<div class="record-export"><button class="text-button" data-action="export-record">' + icon('download') + '정부 기록 내려받기</button><p class="caption">이 병원의 이름, 영업 상태, 주소, 전화번호를 표로 내려받아요. 파일 형식은 CSV예요. 입력한 내용은 포함하지 않아요.</p></div>';
   }
+  function sameRecord(a, b) {
+    return !!(a && b && a.name === b.name && a.address === b.address && a.licensed_on === b.licensed_on);
+  }
   function renderDetail(region, h) {
     state.region = region;
     const signals = orderedSignals(h);
@@ -331,7 +334,7 @@
       (others.length ? '<details class="section"><summary>다른 AI ' + others.length + '곳의 답 보기</summary><div>' + others.map(m => mentionHTML(m, region, h)).join('') + '</div></details>' : '') + '</div></section>' + recordHTML(h.ledger, h) + '</div>' +
       aiPhonesHTML(region, h) +
       (h.address_record ? '<section class="section"><div class="section-title"><h2>같은 주소에서 영업 중인 병원</h2></div><p class="caption">AI가 적은 주소에 다른 이름의 영업 기록이 있어요.</p>' + recordHTML(h.address_record, {}, '주소로 찾은 정부 기록') + '</section>' : '') +
-      (h.successor ? '<section class="section"><div class="section-title"><h2>같은 주소에서 영업 중인 병원</h2></div>' + recordHTML(h.successor, {}, '같은 주소의 영업 기록') + '</section>' : '') +
+      (h.successor && !sameRecord(h.address_record, h.successor) ? '<section class="section"><div class="section-title"><h2>같은 주소에서 영업 중인 병원</h2></div>' + recordHTML(h.successor, {}, '같은 주소의 영업 기록') + '</section>' : '') +
       (notes.length ? '<section class="note"><strong>참고</strong>' + notes.map(s => '<p>' + esc(signalText(s, state.region)) + '</p>').join('') + '</section>' : '') +
       citationHTML(region, h.citations) +
       historyTable(region, h) + '<div class="stack section"><a class="button primary wide" href="' + regionURL(region) + '">이 동네 다른 병원 보기</a><a class="button secondary wide" href="https://map.naver.com/p/search/' + encodeURIComponent(region.name + ' ' + h.name) + '" target="_blank" rel="noopener noreferrer">지도에서 이름으로 찾기' + icon('external') + '</a>' + (h.ledger || h.address_record || h.successor ? exportHTML() : '') + '</div>';
