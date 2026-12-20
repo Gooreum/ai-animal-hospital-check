@@ -161,7 +161,8 @@ def trim_snippets(mentions, verdict, name=''):
             trimmed = f'{name_text}({value_text})' if name_text else value_text
             if first or last < len(snippet) or names:
                 trimmed = '…' + trimmed + '…'
-        if len(trimmed) <= 160 and not COMPLAINT.search(trimmed):
+        if (len(trimmed) <= 160 and not COMPLAINT.search(trimmed)
+                and (PHONE_RE.search(trimmed) or ROAD_RE.search(trimmed))):
             mention['snippet'] = trimmed
 
 

@@ -527,3 +527,42 @@ class TrimSnippetsTest(unittest.TestCase):
                      'phone':'02-123-4567', 'address':'가나로 10'}]
         trim_snippets(mentions, 'hold', '가나동물병원')
         self.assertIsNone(mentions[0]['snippet'])
+
+    def test_district_or_neighborhood_only_snippet_is_omitted(self):
+        for address in ('달서구', '옥천동'):
+            for verdict in ('match', 'check', 'hold', 'unknown'):
+                with self.subTest(address=address, verdict=verdict):
+                    mentions = [{'snippet': f'{address} 쪽', 'phone': None, 'address': address}]
+                    trim_snippets(mentions, verdict)
+                    self.assertIsNone(mentions[0]['snippet'])
+
+    def test_phone_field_cannot_preserve_district_only_snippet(self):
+        mentions = [{'snippet': '야간·응급, 달서구 쪽',
+                     'phone': '02-123-4567', 'address': '달서구'}]
+        trim_snippets(mentions, 'check')
+        self.assertIsNone(mentions[0]['snippet'])
+
+    def test_complete_phone_in_neighborhood_snippet_is_preserved(self):
+        for phone in ('02-123-4567', '02.123.4567'):
+            with self.subTest(phone=phone):
+                mentions = [{'snippet': f'옥천동, 전화 {phone}',
+                             'phone': '02-123-4567', 'address': '옥천동'}]
+                trim_snippets(mentions, 'hold')
+                self.assertIsNotNone(mentions[0]['snippet'])
+                self.assertIn(phone, mentions[0]['snippet'])
+
+    def test_road_with_building_number_is_preserved_without_phone(self):
+        for address in ('가나로 10', '가나길 10-2'):
+            with self.subTest(address=address):
+                mentions = [{'snippet': f'주소: {address}',
+                             'phone': None, 'address': address}]
+                trim_snippets(mentions, 'check')
+                self.assertIsNotNone(mentions[0]['snippet'])
+                self.assertIn(address, mentions[0]['snippet'])
+
+    def test_road_without_building_number_is_omitted(self):
+        for address in ('가나로', '옥천동 가나길'):
+            with self.subTest(address=address):
+                mentions = [{'snippet': f'{address} 쪽', 'phone': None, 'address': address}]
+                trim_snippets(mentions, 'check')
+                self.assertIsNone(mentions[0]['snippet'])
