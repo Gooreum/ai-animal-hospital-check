@@ -1,0 +1,5 @@
+.cache/
+__pycache__/
+*.local.*
+node_modules/
+web/data-bundle.js
