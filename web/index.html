@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#14665e">
+  <meta name="description" content="AI가 알려 준 동물병원을 방문하기 전에 정부 인허가 기록과 맞춰 보세요. 전화번호와 주소를 나란히 확인할 수 있어요.">
+  <title>AI가 추천한 동물병원, 가기 전에 확인</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="config.js" defer></script>
+  <script src="js/match.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a href="#main" class="skip-link">본문으로 건너뛰기</a>
+  <div id="scene-bar"></div>
+  <header class="appbar">
+    <a href="#/" class="brand" aria-label="AI가 추천한 동물병원, 가기 전에 확인 첫 화면">
+      <span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 3 27 8v8c0 6-6 10-11 13C11 26 5 22 5 16V8Z"/><path d="m10 16 4 4 8-9"/></svg></span>
+      <span><small>AI가 추천한 동물병원</small><strong>가기 전에 확인</strong></span>
+    </a>
+    <a href="#/about" class="icon-button" aria-label="확인 방법과 도움말"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 2-2.5 2-2.5 4M12 17h.01"/></svg></a>
+  </header>
+  <div class="page-layout">
+    <main id="main" tabindex="-1" aria-live="polite">
+      <div class="skeleton" role="status" aria-label="자료를 불러오고 있어요"><div></div><div></div><div></div></div>
+    </main>
+    <aside id="scene-panel"></aside>
+  </div>
+  <footer id="sources" class="sources"></footer>
+  <nav id="bottom-nav" class="bottom-nav" aria-label="주 메뉴"></nav>
+  <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+  <div id="toast" class="toast" role="status"></div>
+  <noscript><p>자바스크립트를 켜면 병원을 확인할 수 있어요.</p></noscript>
+</body>
+</html>
