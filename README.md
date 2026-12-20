@@ -46,7 +46,7 @@ AI의 답은 주마다 바뀐다. 2026-12-20 주에는 마포구 답변에 월�
 |---|---|
 | 지역 목록과 `region_id` | 동네 62곳의 목록, 대장을 시군구로 자르는 기준 |
 | `responses[].model_id`, `entities` | 병원마다 "AI 여섯 곳 중 몇 곳이 들었나", 한 곳만 든 병원 표시 |
-| `responses[].response_text` | 병원 이름 주변에서 전화번호와 주소를 뽑아 기록과 대조. 화면에는 번호나 주소를 뽑은 160자 안쪽 구절만 싣는다. 기록과 맞는 병원의 나머지 구절과, 병원에 대한 불만이 담긴 구절은 싣지 않는다 |
+| `responses[].response_text` | 병원 이름 주변에서 전화번호와 주소를 뽑아 기록과 대조. 화면에는 번호나 주소를 뽑은 문장에서 병원 이름부터 그 값까지만 잘라 싣는다(160자 안쪽). 번호도 주소도 없는 구절은 싣지 않는다. 병원을 좋게 또는 나쁘게 평가한 말이 잘라 낸 구절에 남으면 이름과 값만 남긴다 |
 | `responses[].citations` | 그 병원을 든 AI가 근거로 든 글 목록. 같은 주소는 한 줄로 합친다 |
 | `cells_4w` | 최근 4주 동안 어느 AI가 몇 번 그 병원을 들었는지 |
 | `meta.week_start`, `methodology_version` | 화면마다 측정 주 표시, 주가 바뀌었는지 판단 |
@@ -72,7 +72,7 @@ API는 한 주에 63번 부른다. 지역 목록 1번과 지역별 결과 62번�
 - 전화번호 다름, 주소 다름, 구·시·군 다름: 둘이 함께 나오거나, 다른 AI가 적은 값은 기록과 같을 때 `check`가 된다. 한 가지만 있으면 `hold`다.
 - 5년 넘은 폐업 기록, 다른 지역의 기록, AI가 적은 주소에 다른 이름이 영업 중인 경우는 같은 이름의 다른 병원일 수 있어서 `hold`로 둔다.
 
-판정에 넣지 않는 것도 정했다. AI가 적은 동 이름이 기록의 동과 다른 정도는 참고로만 보인다. 행정동과 법정동이 달라서 생기는 차이가 대부분이었다. 050 안심번호와 15·16·18로 시작하는 대표번호도 기록의 번호와 다른 것이 정상이라 대조하지 않는다.
+판정에 넣지 않는 것도 정했다. AI가 적은 동 이름이 기록의 동과 다른 정도는 참고로만 보인다. 행정동과 법정동이 달라서 생기는 차이일 수 있어서다. 050 안심번호와 15·16·18로 시작하는 대표번호도 기록의 번호와 다른 것이 정상이라 대조하지 않는다.
 
 규칙은 `pipeline/signals.py`와 `pipeline/verdict.py`에 있고, 각 판정 조건을 검사하는 시험 코드는 `tests/`에 있다.
 
@@ -141,13 +141,14 @@ python3 -m http.server 8000 --directory web
 export GENRANK_API_KEY=발급받은_키
 python3 -m pipeline.build
 
-# 받아 둔 자료로만 다시 판정하기
+# 받아 둔 자료로만 다시 판정하기 (--week를 빼면 받아 둔 것 가운데 가장 새 주)
 python3 -m pipeline.build --offline
+python3 -m pipeline.build --offline --week 2026-12-13
 
-# 화면 시험 22개 (Playwright를 깔아 둔 폴더를 PW_ROOT로 알려 준다)
+# 화면 시험 34개 (Playwright를 깔아 둔 폴더를 PW_ROOT로 알려 준다)
 PW_ROOT=/path/to/playwright-folder node web/test-web.mjs
 
-# 배포한 주소를 상대로 같은 시험 돌리기 (파일로 바로 열 때의 안내 시험 하나는 빠져 21개)
+# 배포한 주소를 상대로 같은 시험 돌리기 (파일로 바로 열 때의 안내 시험 하나는 빠져 33개)
 PW_ROOT=/path/to/playwright-folder node web/test-web.mjs https://gooreum.github.io/ai-animal-hospital-check/
 ```
 
@@ -170,9 +171,9 @@ PW_ROOT=/path/to/playwright-folder node web/test-web.mjs https://gooreum.github.
 
 ## 만들 때 쓴 AI 도구
 
-- Claude (Claude Code): 기획과 명세, 판정 규칙 설계, 정답표 작성, 결과 검토, 이 README
-- Codex: 명세를 받아 `pipeline/`과 `web/`의 코드와 시험 작성
-- 사람: 방향 결정과 제출
+- Claude (Claude Code): 기획하고 명세를 썼다. 판정 규칙을 설계하고 정답표를 만들었으며, 결과를 검토하고 이 README를 썼다.
+- Codex: 명세를 받아 `pipeline/`과 `web/`의 코드와 시험을 썼다.
+- 사람: 방향을 정하고 제출했다.
 
 처음 판의 코드와 자료는 2026년 12월 18일에 만들었다. 그 뒤 고친 것은 커밋 기록에 남긴다.
 
