@@ -145,10 +145,10 @@ python3 -m pipeline.build
 python3 -m pipeline.build --offline
 python3 -m pipeline.build --offline --week 2026-12-13
 
-# 화면 시험 34개 (Playwright를 깔아 둔 폴더를 PW_ROOT로 알려 준다)
+# 화면 시험 42개 (Playwright를 깔아 둔 폴더를 PW_ROOT로 알려 준다)
 PW_ROOT=/path/to/playwright-folder node web/test-web.mjs
 
-# 배포한 주소를 상대로 같은 시험 돌리기 (파일로 바로 열 때의 안내 시험 하나는 빠져 33개)
+# 배포한 주소를 상대로 같은 시험 돌리기 (파일로 바로 열 때의 안내 시험 하나는 빠져 41개)
 PW_ROOT=/path/to/playwright-folder node web/test-web.mjs https://gooreum.github.io/ai-animal-hospital-check/
 ```
 
